@@ -6,7 +6,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { Check, ChevronRight, Copy, ImageIcon, Sparkles, Wrench } from "lucide-react";
+import { Check, ChevronRight, Copy, GitFork, ImageIcon, Sparkles, Wrench } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
 import { AttachmentTile } from "@/components/AttachmentTile";
@@ -33,6 +33,7 @@ interface MessageBubbleProps {
   showAssistantCopyAction?: boolean;
   cliApps?: CliAppInfo[];
   mcpPresets?: McpPresetInfo[];
+  onForkFromHere?: () => void;
 }
 
 /**
@@ -49,6 +50,7 @@ export function MessageBubble({
   showAssistantCopyAction = true,
   cliApps = [],
   mcpPresets = [],
+  onForkFromHere,
 }: MessageBubbleProps) {
   const { t } = useTranslation();
   const [copied, setCopied] = useState(false);
@@ -119,6 +121,22 @@ export function MessageBubble({
               mcpPresets={mentionMcpPresets}
             />
           </p>
+        ) : null}
+        {onForkFromHere ? (
+          <button
+            type="button"
+            onClick={onForkFromHere}
+            aria-label={t("message.forkFromHere", { defaultValue: "Fork from here" })}
+            title={t("message.forkFromHere", { defaultValue: "Fork from here" })}
+            className={cn(
+              "inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full",
+              "text-muted-foreground/70 opacity-0 transition-colors hover:bg-muted/55 hover:text-foreground",
+              "focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+              "group-hover:opacity-100",
+            )}
+          >
+            <GitFork className="h-3.5 w-3.5" aria-hidden />
+          </button>
         ) : null}
       </div>
     );

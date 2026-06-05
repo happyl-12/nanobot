@@ -19,6 +19,7 @@ import type { CliAppInfo, McpPresetInfo, UIMessage } from "@/lib/types";
 
 interface ThreadViewportProps {
   messages: UIMessage[];
+  allMessages?: UIMessage[];
   isStreaming: boolean;
   composer: ReactNode;
   emptyState?: ReactNode;
@@ -27,6 +28,7 @@ interface ThreadViewportProps {
   showScrollToBottomButton?: boolean;
   cliApps?: CliAppInfo[];
   mcpPresets?: McpPresetInfo[];
+  onForkFromMessage?: (message: UIMessage, beforeUserIndex: number) => void;
 }
 
 const NEAR_BOTTOM_PX = 48;
@@ -50,6 +52,7 @@ export function windowMessages(messages: UIMessage[], visibleCount: number): UIM
 
 export function ThreadViewport({
   messages,
+  allMessages,
   isStreaming,
   composer,
   emptyState,
@@ -58,6 +61,7 @@ export function ThreadViewport({
   showScrollToBottomButton = true,
   cliApps = [],
   mcpPresets = [],
+  onForkFromMessage,
 }: ThreadViewportProps) {
   const { t } = useTranslation();
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -251,11 +255,13 @@ export function ThreadViewport({
               <div className="mx-auto w-full max-w-[49.5rem]">
                 <ThreadMessages
                   messages={visibleMessages}
+                  allMessages={allMessages ?? messages}
                   isStreaming={isStreaming}
                   hiddenMessageCount={hiddenMessageCount}
                   onLoadEarlier={loadEarlierMessages}
                   cliApps={cliApps}
                   mcpPresets={mcpPresets}
+                  onForkFromMessage={onForkFromMessage}
                 />
               </div>
             </div>

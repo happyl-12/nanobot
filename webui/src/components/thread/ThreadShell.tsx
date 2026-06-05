@@ -58,6 +58,7 @@ interface ThreadShellProps {
   onGoHome?: () => void;
   onNewChat?: () => void;
   onCreateChat?: (workspaceScope?: WorkspaceScopePayload | null) => Promise<string | null>;
+  onForkChat?: (sourceChatId: string, beforeUserIndex: number) => Promise<string | null>;
   onTurnEnd?: () => void;
   theme?: "light" | "dark";
   onToggleTheme?: () => void;
@@ -134,11 +135,24 @@ interface PendingFirstMessage {
   options?: SendOptions;
 }
 
+interface ComposerPrefillRequest {
+  chatId: string;
+  content: string;
+  nonce: number;
+}
+
+interface PendingForkPrefill {
+  chatId: string;
+  content: string;
+  nonce: number;
+}
+
 export function ThreadShell({
   session,
   title,
   onToggleSidebar,
   onCreateChat,
+  onForkChat,
   onTurnEnd,
   theme = "light",
   onToggleTheme = () => {},
@@ -171,15 +185,21 @@ export function ThreadShell({
   const [settings, setSettings] = useState<SettingsPayload | null>(settingsSnapshot);
   const [heroGreetingKey, setHeroGreetingKey] = useState(randomHeroGreetingKey);
   const [scrollToBottomSignal, setScrollToBottomSignal] = useState(0);
+  const [composerPrefill, setComposerPrefill] = useState<ComposerPrefillRequest | null>(null);
+  const [forkError, setForkError] = useState<string | null>(null);
+  const [forkHydratingChatId, setForkHydratingChatId] = useState<string | null>(null);
   const pendingFirstRef = useRef<PendingFirstMessage | null>(null);
+  const pendingForkPrefillRef = useRef<PendingForkPrefill | null>(null);
   const messageCacheRef = useRef<Map<string, UIMessage[]>>(new Map());
   /** Last chatId we associated with the in-memory thread (for cache-on-switch). */
   const prevChatIdForCacheRef = useRef<string | null>(null);
+  const prevChatIdForComposerRef = useRef<string | null>(chatId);
   /** Skip one message-cache write right after chatId changes (messages may not match yet). */
   const skipLayoutCacheRef = useRef(false);
   const appliedHistoryVersionRef = useRef<Map<string, number>>(new Map());
   const pendingCanonicalHydrateRef = useRef<Set<string>>(new Set());
   const sessionKeyByChatIdRef = useRef<Map<string, string>>(new Map());
+  const forkPrefillNonceRef = useRef(0);
 
   const initial = useMemo(() => {
     if (!chatId) return historical;
@@ -203,6 +223,13 @@ export function ThreadShell({
   useEffect(() => {
     if (chatId && historyKey) sessionKeyByChatIdRef.current.set(chatId, historyKey);
   }, [chatId, historyKey]);
+
+  useEffect(() => {
+    if (prevChatIdForComposerRef.current === chatId) return;
+    prevChatIdForComposerRef.current = chatId;
+    setComposerPrefill(null);
+    setForkError(null);
+  }, [chatId]);
 
   const displayMessages = useMemo(() => projectWebuiThreadMessages(messages), [messages]);
 
@@ -309,6 +336,20 @@ export function ThreadShell({
     if (chatId) return;
     setMessages(projectWebuiThreadMessages(historical));
   }, [chatId, historical, setMessages]);
+
+  useEffect(() => {
+    if (!chatId || loading) return;
+    const pending = pendingForkPrefillRef.current;
+    if (!pending || pending.chatId !== chatId) return;
+    pendingForkPrefillRef.current = null;
+    setForkHydratingChatId(null);
+    setComposerPrefill({
+      chatId,
+      content: pending.content,
+      nonce: pending.nonce,
+    });
+    setScrollToBottomSignal((value) => value + 1);
+  }, [chatId, forkHydratingChatId, loading]);
 
   useLayoutEffect(() => {
     if (chatId) {
@@ -476,10 +517,46 @@ export function ThreadShell({
 
   const handleThreadSend = useCallback(
     (content: string, images?: SendImage[], options?: SendOptions) => {
+      setForkError(null);
       setScrollToBottomSignal((value) => value + 1);
       send(content, images, withWorkspaceScope(options));
     },
     [send, withWorkspaceScope],
+  );
+
+  const handleForkFromMessage = useCallback(
+    async (message: UIMessage, beforeUserIndex: number) => {
+      if (!chatId || !onForkChat) return;
+      forkPrefillNonceRef.current += 1;
+      setForkError(null);
+      const forkedChatId = await onForkChat(chatId, beforeUserIndex);
+      if (!forkedChatId) {
+        // Fork failed — keep the draft in the source chat with an error message.
+        setComposerPrefill({
+          chatId,
+          content: message.content,
+          nonce: forkPrefillNonceRef.current,
+        });
+        setForkError(t("thread.fork.failed", {
+          defaultValue: "Could not fork this chat. Your draft is still here; try again.",
+        }));
+        return;
+      }
+      // Fork succeeded — only the new forked chat should get the prefill
+      // (applied via pendingForkPrefillRef once it finishes loading).
+      messageCacheRef.current.delete(forkedChatId);
+      appliedHistoryVersionRef.current.delete(forkedChatId);
+      pendingCanonicalHydrateRef.current.add(forkedChatId);
+      forkPrefillNonceRef.current += 1;
+      pendingForkPrefillRef.current = {
+        chatId: forkedChatId,
+        content: message.content,
+        nonce: forkPrefillNonceRef.current,
+      };
+      setForkHydratingChatId(forkedChatId);
+      setForkError(null);
+    },
+    [chatId, onForkChat, t],
   );
 
   const composer = (
@@ -493,7 +570,7 @@ export function ThreadShell({
       {session ? (
         <ThreadComposer
           onSend={handleThreadSend}
-          disabled={!chatId}
+          disabled={!chatId || forkHydratingChatId === chatId}
           isStreaming={isStreaming}
           placeholder={
             showHeroComposer
@@ -517,6 +594,8 @@ export function ThreadShell({
           workspaceError={workspaceError}
           onWorkspaceScopeChange={onWorkspaceScopeChange}
           pendingQueueKey={chatId}
+          prefillRequest={composerPrefill?.chatId === chatId ? composerPrefill : null}
+          externalError={forkError}
         />
       ) : (
         <ThreadComposer
@@ -583,6 +662,8 @@ export function ThreadShell({
         showScrollToBottomButton={!!session}
         cliApps={cliApps}
         mcpPresets={mcpPresets}
+        allMessages={displayMessages}
+        onForkFromMessage={onForkChat ? handleForkFromMessage : undefined}
       />
     </section>
   );
