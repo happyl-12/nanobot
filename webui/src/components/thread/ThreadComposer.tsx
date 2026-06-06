@@ -110,6 +110,8 @@ interface ThreadComposerProps {
   workspaceError?: string | null;
   onWorkspaceScopeChange?: (scope: WorkspaceScopePayload) => void;
   pendingQueueKey?: string | null;
+  prefillRequest?: { content: string; nonce: number } | null;
+  externalError?: string | null;
 }
 
 const COMMAND_ICONS: Record<string, LucideIcon> = {
@@ -661,6 +663,8 @@ export function ThreadComposer({
   workspaceError = null,
   onWorkspaceScopeChange,
   pendingQueueKey = null,
+  prefillRequest = null,
+  externalError = null,
 }: ThreadComposerProps) {
   const { t } = useTranslation();
   const [value, setValue] = useState("");
@@ -678,6 +682,7 @@ export function ThreadComposer({
   const chipRefs = useRef(new Map<string, HTMLButtonElement>());
   const queuedPromptCounterRef = useRef(0);
   const draggedQueuedPromptIdRef = useRef<string | null>(null);
+  const previousPendingQueueKeyRef = useRef(pendingQueueKey);
   const wasStreamingRef = useRef(isStreaming);
   const skipNextQueuedFlushRef = useRef(false);
   const skipQueuedPromptPersistRef = useRef(false);
@@ -1017,6 +1022,49 @@ export function ThreadComposer({
       el.focus();
     });
   }, []);
+
+  // useLayoutEffect: runs synchronously before browser paint so the
+  // composer never flashes stale text from a previous chat when switching
+  // sessions or when a fork prefill needs to land in the target chat.
+  useLayoutEffect(() => {
+    if (previousPendingQueueKeyRef.current === pendingQueueKey) return;
+    previousPendingQueueKeyRef.current = pendingQueueKey;
+    setValue("");
+    setInlineError(null);
+    setSlashMenuDismissed(false);
+    setCliAppMenuDismissed(false);
+    setCursorPosition(0);
+    clear();
+    requestAnimationFrame(() => {
+      const el = textareaRef.current;
+      if (!el) return;
+      el.style.height = "auto";
+      el.style.height = `${Math.min(el.scrollHeight, 260)}px`;
+    });
+  }, [clear, pendingQueueKey]);
+
+  // useLayoutEffect: same reason — fork prefills must be applied before
+  // the browser paints so the user never sees an empty-then-filled flash.
+  useLayoutEffect(() => {
+    if (!prefillRequest) return;
+    setValue(prefillRequest.content);
+    setInlineError(null);
+    setSlashMenuDismissed(false);
+    setCliAppMenuDismissed(false);
+    setCursorPosition(prefillRequest.content.length);
+    clear();
+    resizeTextarea();
+    requestAnimationFrame(() => {
+      const el = textareaRef.current;
+      if (!el) return;
+      el.focus();
+      el.setSelectionRange(prefillRequest.content.length, prefillRequest.content.length);
+    });
+  }, [clear, prefillRequest, resizeTextarea]);
+
+  useEffect(() => {
+    if (externalError) setInlineError(externalError);
+  }, [externalError]);
 
   const chooseSlashCommand = useCallback(
     (command: SlashCommand) => {

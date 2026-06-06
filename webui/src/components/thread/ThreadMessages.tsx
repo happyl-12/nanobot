@@ -8,12 +8,14 @@ import type { CliAppInfo, McpPresetInfo, UIMessage } from "@/lib/types";
 
 interface ThreadMessagesProps {
   messages: UIMessage[];
+  allMessages?: UIMessage[];
   /** When true, agent turn still in flight — keeps activity timeline expanded. */
   isStreaming?: boolean;
   hiddenMessageCount?: number;
   onLoadEarlier?: () => void;
   cliApps?: CliAppInfo[];
   mcpPresets?: McpPresetInfo[];
+  onForkFromMessage?: (message: UIMessage, beforeUserIndex: number) => void;
 }
 
 export type DisplayUnit = TurnUnit;
@@ -56,14 +58,20 @@ export function assistantCopyFlags(units: DisplayUnit[]): boolean[] {
 
 export function ThreadMessages({
   messages,
+  allMessages,
   isStreaming = false,
   hiddenMessageCount = 0,
   onLoadEarlier,
   cliApps = [],
   mcpPresets = [],
+  onForkFromMessage,
 }: ThreadMessagesProps) {
   const { t } = useTranslation();
   const units = useMemo(() => buildDisplayUnits(messages), [messages]);
+  const userIndexById = useMemo(
+    () => globalUserIndexByMessageId(allMessages ?? messages),
+    [allMessages, messages],
+  );
   const copyFlags = useMemo(() => assistantCopyFlags(units), [units]);
   const liveActivityClusterIndices = useMemo(
     () => isStreaming ? currentActivityClusterIndices(units) : new Set<number>(),
@@ -128,6 +136,15 @@ export function ThreadMessages({
                 }
                 cliApps={cliApps}
                 mcpPresets={mcpPresets}
+                onForkFromHere={
+                  unit.message.role === "user" && onForkFromMessage
+                    ? () => {
+                        const beforeUserIndex = userIndexById.get(unit.message.id);
+                        if (beforeUserIndex === undefined) return;
+                        onForkFromMessage(unit.message, beforeUserIndex);
+                      }
+                    : undefined
+                }
               />
             )}
           </div>
@@ -135,6 +152,17 @@ export function ThreadMessages({
       })}
     </div>
   );
+}
+
+function globalUserIndexByMessageId(messages: UIMessage[]): Map<string, number> {
+  const out = new Map<string, number>();
+  let userIndex = 0;
+  for (const message of messages) {
+    if (message.role !== "user") continue;
+    out.set(message.id, userIndex);
+    userIndex += 1;
+  }
+  return out;
 }
 
 function currentActivityClusterIndices(units: DisplayUnit[]): Set<number> {
