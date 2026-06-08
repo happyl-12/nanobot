@@ -15,6 +15,7 @@ from zoneinfo import ZoneInfo
 
 import httpx
 
+from nanobot import __version__
 from nanobot.config.loader import get_config_path, load_config, save_config
 from nanobot.config.schema import ModelPresetConfig
 from nanobot.providers.image_generation import (
@@ -31,6 +32,18 @@ from nanobot.webui.workspaces import (
 
 QueryParams = dict[str, list[str]]
 RuntimeSurface = Literal["browser", "native"]
+
+
+def _version_payload() -> dict[str, Any]:
+    """Return version info for the settings payload."""
+    from nanobot.webui.version_check import get_update_info
+
+    info = get_update_info()
+    return {
+        "current": __version__,
+        "latest": info["latestVersion"] if info else None,
+    }
+
 
 _RUNTIME_CAPABILITIES = {
     "can_restart_engine": False,
@@ -762,6 +775,7 @@ def settings_payload(
             "exec_sandbox": exec_config.sandbox or None,
             "exec_path_append_set": bool(exec_config.path_append),
         },
+        "version": _version_payload(),
         "requires_restart": requires_restart,
     }
     return decorate_settings_payload(
