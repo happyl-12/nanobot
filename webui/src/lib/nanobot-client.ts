@@ -89,6 +89,13 @@ export type StreamError =
 
 type ErrorHandler = (error: StreamError) => void;
 
+export interface UpdateAvailableInfo {
+  currentVersion: string;
+  latestVersion: string;
+  pypiUrl?: string;
+}
+type UpdateAvailableHandler = (info: UpdateAvailableInfo | null) => void;
+
 interface PendingNewChat {
   resolve: (chatId: string) => void;
   reject: (err: Error) => void;
@@ -120,6 +127,7 @@ export class NanobotClient {
   private sessionUpdateHandlers = new Set<SessionUpdateHandler>();
   private runStatusHandlers = new Set<RunStatusHandler>();
   private errorHandlers = new Set<ErrorHandler>();
+  private updateAvailableHandlers = new Set<UpdateAvailableHandler>();
   // chat_id -> handlers listening on it
   private chatHandlers = new Map<string, Set<EventHandler>>();
   /** Inbound frames received while no subscriber is registered (e.g. user switched away). */
@@ -206,6 +214,13 @@ export class NanobotClient {
     this.errorHandlers.add(handler);
     return () => {
       this.errorHandlers.delete(handler);
+    };
+  }
+
+  onUpdateAvailable(handler: UpdateAvailableHandler): Unsubscribe {
+    this.updateAvailableHandlers.add(handler);
+    return () => {
+      this.updateAvailableHandlers.delete(handler);
     };
   }
 
@@ -420,8 +435,13 @@ export class NanobotClient {
       return;
     }
 
-    if (parsed.event === "runtime_model_updated") {
+     if (parsed.event === "runtime_model_updated") {
       this.emitRuntimeModelUpdate(parsed.model_name || null, parsed.model_preset ?? null);
+      return;
+    }
+
+    if (parsed.event === "update.available") {
+      this.emitUpdateAvailable(parsed.updateAvailable ?? null);
       return;
     }
 
@@ -454,6 +474,12 @@ export class NanobotClient {
   private emitRuntimeModelUpdate(modelName: string | null, modelPreset?: string | null): void {
     for (const handler of this.runtimeModelHandlers) {
       handler(modelName, modelPreset);
+    }
+  }
+
+  private emitUpdateAvailable(info: UpdateAvailableInfo | null): void {
+    for (const handler of this.updateAvailableHandlers) {
+      handler(info);
     }
   }
 

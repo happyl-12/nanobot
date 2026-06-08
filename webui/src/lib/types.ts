@@ -464,6 +464,10 @@ export interface SettingsPayload {
     exec_sandbox?: string | null;
     exec_path_append_set: boolean;
   };
+  version?: {
+    current: string;
+    latest?: string | null;
+  };
   requires_restart: boolean;
   restart_required_sections?: Array<"runtime" | "browser" | "image">;
 }
@@ -782,7 +786,15 @@ export type InboundEvent =
       scope?: "metadata" | "thread" | string;
       workspace_scope?: WorkspaceScopePayload;
     }
-  | { event: "error"; chat_id?: string; detail?: string; reason?: string };
+  | { event: "error"; chat_id?: string; detail?: string; reason?: string }
+  | {
+      event: "update.available";
+      updateAvailable?: {
+        currentVersion: string;
+        latestVersion: string;
+        pypiUrl?: string;
+      } | null;
+    };
 
 /** Base64-encoded image attached to an outbound ``message`` envelope.
  *

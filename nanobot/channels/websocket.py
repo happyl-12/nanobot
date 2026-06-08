@@ -46,6 +46,7 @@ from nanobot.webui.http_utils import (
 )
 from nanobot.webui.mcp_presets_api import normalize_mcp_preset_mentions
 from nanobot.webui.websocket_logging import websockets_server_logger
+from nanobot.webui import version_check
 
 
 class WebSocketConfig(Base):
@@ -503,6 +504,10 @@ class WebSocketChannel(BaseChannel):
                     with suppress(FileNotFoundError):
                         Path(socket_path).unlink()
 
+        # Register version check broadcast and start background checker.
+        version_check.set_broadcast_callback(self.broadcast_update_available)
+        version_check.start_background_check()
+
         self._server_task = asyncio.create_task(runner())
         await self._server_task
 
@@ -531,6 +536,14 @@ class WebSocketChannel(BaseChannel):
                     ensure_ascii=False,
                 )
             )
+            # Send current update info to newly connected client.
+            update_info = version_check.get_update_info()
+            if update_info is not None:
+                await self._send_event(
+                    connection,
+                    "update.available",
+                    updateAvailable=update_info,
+                )
             # Register only after ready is successfully sent to avoid out-of-order sends
             self._conn_default[connection] = default_chat_id
             self._attach(connection, default_chat_id)
@@ -1168,3 +1181,19 @@ class WebSocketChannel(BaseChannel):
         raw = json.dumps(body, ensure_ascii=False)
         for connection in conns:
             await self._safe_send_to(connection, raw, label=" runtime_model_updated ")
+
+    async def broadcast_update_available(
+        self,
+        update_info: dict[str, Any] | None,
+    ) -> None:
+        """Broadcast update.available event to every open websocket connection."""
+        conns = list(self._conn_chats)
+        if not conns:
+            return
+        body: dict[str, Any] = {
+            "event": "update.available",
+            "updateAvailable": update_info,
+        }
+        raw = json.dumps(body, ensure_ascii=False)
+        for connection in conns:
+            await self._safe_send_to(connection, raw, label=" update.available ")
