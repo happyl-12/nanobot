@@ -1,78 +1,90 @@
 # Install and Quick Start
 
-## Install
+This page gets one local nanobot reply working. After that, you can add the
+WebUI, chat apps, local models, web search, MCP, deployment, or custom plugins.
+
+## Before You Start
+
+You need:
+
+- Python 3.11 or newer.
+- One LLM provider you can call. OpenRouter is a simple first choice for global
+  users because one key can route many model families.
+- Git only if you install from source.
+- Node.js or Bun only if you are developing the WebUI itself.
 
 > [!IMPORTANT]
-> This README may describe features that are available first in the latest source code.
-> If you want the newest features and experiments, install from source.
-> If you want the most stable day-to-day experience, install from PyPI or with `uv`.
+> Repository docs may describe features that are available first in source.
+> Install from PyPI or `uv` for the stable day-to-day release; install from
+> source when you want the newest repository behavior or plan to contribute.
 
-**Install from source** (latest features, experimental changes may land here first; recommended for development)
+## 1. Install
+
+Pick one install method.
+
+**Stable release with `uv`:**
+
+```bash
+uv tool install nanobot-ai
+nanobot --version
+```
+
+**Stable release with pip:**
+
+```bash
+python -m pip install nanobot-ai
+nanobot --version
+```
+
+**Latest source checkout:**
 
 ```bash
 git clone https://github.com/HKUDS/nanobot.git
 cd nanobot
-pip install -e .
-```
-
-**Install with [uv](https://github.com/astral-sh/uv)** (stable release, fast)
-
-```bash
-uv tool install nanobot-ai
-```
-
-**Install from PyPI** (stable release)
-
-```bash
-pip install nanobot-ai
-```
-
-### Update to latest version
-
-**PyPI / pip**
-
-```bash
-pip install -U nanobot-ai
+python -m pip install -e .
 nanobot --version
 ```
 
-**uv**
+If your shell cannot find `nanobot` after a pip install, run the module form:
 
 ```bash
-uv tool upgrade nanobot-ai
-nanobot --version
+python -m nanobot --version
+python -m nanobot onboard
 ```
 
-**Using WhatsApp?** Rebuild the local bridge after upgrading:
+On Windows, `~` in the docs means your user profile directory, for example
+`C:\Users\you`.
 
-```bash
-rm -rf ~/.nanobot/bridge
-nanobot channels login whatsapp
-```
-
-## Quick Start
-
-> [!TIP]
-> Set your API key in `~/.nanobot/config.json`.
-> Get API keys: [OpenRouter](https://openrouter.ai/keys) (Global)
->
-> For other LLM providers, please see [`configuration.md`](./configuration.md).
->
-> For web search capability setup, please see the web-search section in [`configuration.md`](./configuration.md#web-search).
-
-**1. Initialize**
+## 2. Initialize
 
 ```bash
 nanobot onboard
 ```
 
-Use `nanobot onboard --wizard` if you want the interactive setup wizard.
+Use the wizard if you prefer prompts instead of editing JSON by hand:
 
-**2. Configure** (`~/.nanobot/config.json`)
+```bash
+nanobot onboard --wizard
+```
 
-Configure these **two parts** in your config (other options have defaults).
+Initialization creates:
 
-*Set your API key* (e.g. OpenRouter, recommended for global users):
+| Path | What it is |
+|------|------------|
+| `~/.nanobot/config.json` | Main settings file for providers, models, channels, tools, gateway, and API |
+| `~/.nanobot/workspace/` | Agent workspace for memory, sessions, heartbeat tasks, skills, and artifacts |
+
+If you already have a config, `nanobot onboard` can refresh missing default
+fields without overwriting your existing values.
+
+## 3. Configure a Provider
+
+Open `~/.nanobot/config.json`. Add or merge these blocks into the file created
+by `nanobot onboard`; do not replace the whole file unless you want to reset the
+config.
+
+**API key:**
+
 ```json
 {
   "providers": {
@@ -83,22 +95,113 @@ Configure these **two parts** in your config (other options have defaults).
 }
 ```
 
-*Set your model* (optionally pin a provider — defaults to auto-detection):
+**Default model:**
+
 ```json
 {
   "agents": {
     "defaults": {
-      "model": "anthropic/claude-opus-4-5",
-      "provider": "openrouter"
+      "provider": "openrouter",
+      "model": "anthropic/claude-opus-4-5"
     }
   }
 }
 ```
 
-**3. Chat**
+The provider and model should match. An OpenRouter key should be used with
+`"provider": "openrouter"` and a model ID OpenRouter can serve. For Anthropic
+direct, OpenAI direct, Ollama, vLLM, Bedrock, gateway providers, OAuth
+providers, and local models, see [`providers.md`](./providers.md).
+
+If you prefer not to store secrets in `config.json`, reference an environment
+variable and set it before starting nanobot:
+
+```json
+{
+  "providers": {
+    "openrouter": {
+      "apiKey": "${OPENROUTER_API_KEY}"
+    }
+  }
+}
+```
+
+## 4. Test One Message
+
+Run a one-shot CLI message:
+
+```bash
+nanobot agent -m "Hello!"
+```
+
+A successful first run proves that:
+
+- the `nanobot` command is installed;
+- `~/.nanobot/config.json` can be loaded;
+- the selected provider and model can answer;
+- the default workspace can be created and used.
+
+If that works, start an interactive CLI chat:
 
 ```bash
 nanobot agent
 ```
 
-That's it! You have a working AI agent in 2 minutes.
+Exit interactive mode with `exit`, `quit`, `/exit`, `/quit`, `:q`, or `Ctrl+D`.
+
+## 5. Choose Your Next Step
+
+| Want to... | Go to |
+|---|---|
+| Understand config, workspace, gateway, channels, memory, and tools | [`concepts.md`](./concepts.md) |
+| Pick another provider or local model | [`providers.md`](./providers.md) |
+| Open the bundled browser UI | [`../webui/README.md`](../webui/README.md) |
+| Connect Telegram, Discord, WeChat, Slack, Email, or another chat app | [`chat-apps.md`](./chat-apps.md) |
+| Configure web search, MCP, security, memory, gateway, or runtime settings | [`configuration.md`](./configuration.md) |
+| Run with Docker, systemd, or LaunchAgent | [`deployment.md`](./deployment.md) |
+| Debug a failure | [`troubleshooting.md`](./troubleshooting.md) |
+
+## Updating
+
+**pip:**
+
+```bash
+python -m pip install -U nanobot-ai
+nanobot --version
+```
+
+**uv:**
+
+```bash
+uv tool upgrade nanobot-ai
+nanobot --version
+```
+
+**Source checkout:**
+
+```bash
+git pull
+python -m pip install -e .
+nanobot --version
+```
+
+If you use WhatsApp, rebuild the local bridge after upgrading:
+
+```bash
+rm -rf ~/.nanobot/bridge
+nanobot channels login whatsapp
+```
+
+## First-Run Troubleshooting
+
+| Symptom | What to check |
+|---------|---------------|
+| `nanobot: command not found` | Use `python -m nanobot ...`, or add your Python scripts directory to `PATH`. |
+| `ModuleNotFoundError: nanobot` | Confirm you installed into the same Python environment that is running the command. |
+| JSON parse errors | Check commas and braces in `~/.nanobot/config.json`; examples above are partial snippets to merge. |
+| Authentication or 401 errors | Check that the API key is valid, copied without spaces, and placed under the provider you selected. |
+| Provider/model errors | Make sure `agents.defaults.provider` matches the provider that owns your API key and the model exists there. |
+| The CLI works but a chat app does not reply | First keep `nanobot gateway` running, then follow [`chat-apps.md`](./chat-apps.md). |
+| WebUI does not open | Enable the WebSocket channel and open port `8765`, not the gateway health port `18790`. |
+
+For a fuller diagnosis flow, see [`troubleshooting.md`](./troubleshooting.md).

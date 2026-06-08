@@ -2,6 +2,19 @@
 
 Connect nanobot to your favorite chat platform. Want to build your own? See the [Channel Plugin Guide](./channel-plugin-guide.md).
 
+Before configuring a chat app, make sure the local CLI path works:
+
+```bash
+nanobot agent -m "Hello!"
+```
+
+If that fails, fix installation, config, provider, or model setup first with
+[`quick-start.md`](./quick-start.md), [`providers.md`](./providers.md), and
+[`troubleshooting.md`](./troubleshooting.md). Chat apps require
+`nanobot gateway` to stay running after the channel is configured.
+
+Most examples below are snippets to merge into `~/.nanobot/config.json`.
+
 | Channel | What you need |
 |---------|---------------|
 | **Telegram** | Bot token from @BotFather |
@@ -209,7 +222,7 @@ nanobot gateway
 Install Matrix dependencies first:
 
 ```bash
-pip install nanobot-ai[matrix]
+python -m pip install "nanobot-ai[matrix]"
 ```
 
 > [!NOTE]
@@ -620,7 +633,7 @@ Uses **HTTP long-poll** with QR-code login via the ilinkai personal WeChat API. 
 **1. Install with WeChat support**
 
 ```bash
-pip install "nanobot-ai[weixin]"
+python -m pip install "nanobot-ai[weixin]"
 ```
 
 **2. Configure**
@@ -672,7 +685,7 @@ nanobot gateway
 **1. Install the optional dependency**
 
 ```bash
-pip install nanobot-ai[wecom]
+python -m pip install "nanobot-ai[wecom]"
 ```
 
 **2. Create a WeCom AI Bot**
@@ -711,7 +724,7 @@ nanobot gateway
 **1. Install the optional dependency**
 
 ```bash
-pip install nanobot-ai[msteams]
+python -m pip install "nanobot-ai[msteams]"
 ```
 
 **2. Create a Teams / Azure bot app registration**
