@@ -80,7 +80,7 @@ class _NetworkErrorHttp:
 
 @pytest.mark.asyncio
 async def test_group_message_keeps_sender_id_and_routes_chat_id() -> None:
-    config = DingTalkConfig(client_id="app", client_secret="secret", allow_from=["user1"])
+    config = DingTalkConfig(client_id="app", client_secret="secret", allow_from=["user1"], group_allow_from=["conv123"])
     bus = MessageBus()
     channel = DingTalkChannel(config, bus)
 
@@ -102,7 +102,7 @@ async def test_group_message_keeps_sender_id_and_routes_chat_id() -> None:
 async def test_group_user_isolation_false_uses_shared_session() -> None:
     """By default group messages share the same session_key."""
     config = DingTalkConfig(
-        client_id="app", client_secret="secret", allow_from=["*"], group_user_isolation=False
+        client_id="app", client_secret="secret", allow_from=["*"], group_allow_from=["conv123"], group_user_isolation=False
     )
     bus = MessageBus()
     channel = DingTalkChannel(config, bus)
@@ -126,7 +126,7 @@ async def test_group_user_isolation_false_uses_shared_session() -> None:
 async def test_group_user_isolation_true_separates_sessions() -> None:
     """When group_user_isolation is True, each user gets their own session_key."""
     config = DingTalkConfig(
-        client_id="app", client_secret="secret", allow_from=["*"], group_user_isolation=True
+        client_id="app", client_secret="secret", allow_from=["*"], group_allow_from=["conv123"], group_user_isolation=True
     )
     bus = MessageBus()
     channel = DingTalkChannel(config, bus)
@@ -145,6 +145,49 @@ async def test_group_user_isolation_true_separates_sessions() -> None:
     assert msg1.session_key == "dingtalk:group:conv123:user1"
     assert msg2.session_key == "dingtalk:group:conv123:user2"
     assert msg1.chat_id == msg2.chat_id == "group:conv123"
+
+
+@pytest.mark.asyncio
+async def test_group_allow_from_skips_sender_check() -> None:
+    """Group allowlist bypasses sender-level allow_from check."""
+    config = DingTalkConfig(
+        client_id="app", client_secret="secret", allow_from=["other_user"], group_allow_from=["conv123"]
+    )
+    bus = MessageBus()
+    channel = DingTalkChannel(config, bus)
+
+    await channel._on_message(
+        "hello",
+        sender_id="unauthorized_user",
+        sender_name="Bob",
+        conversation_type="2",
+        conversation_id="conv123",
+    )
+
+    msg = await bus.consume_inbound()
+    assert msg.sender_id == "unauthorized_user"
+    assert msg.chat_id == "group:conv123"
+
+
+@pytest.mark.asyncio
+async def test_group_not_in_allow_list_rejects_even_sender_allowed() -> None:
+    """Group not in allowlist is rejected even if sender is in allow_from."""
+    config = DingTalkConfig(
+        client_id="app", client_secret="secret", allow_from=["user1"], group_allow_from=[]
+    )
+    bus = MessageBus()
+    channel = DingTalkChannel(config, bus)
+
+    await channel._on_message(
+        "hello",
+        sender_id="user1",
+        sender_name="Alice",
+        conversation_type="2",
+        conversation_id="conv999",
+    )
+
+    with pytest.raises(asyncio.TimeoutError):
+        await asyncio.wait_for(bus.consume_inbound(), timeout=0.1)
 
 
 @pytest.mark.asyncio
@@ -171,7 +214,7 @@ async def test_group_send_uses_group_messages_api() -> None:
 async def test_handler_uses_voice_recognition_text_when_text_is_empty(monkeypatch) -> None:
     bus = MessageBus()
     channel = DingTalkChannel(
-        DingTalkConfig(client_id="app", client_secret="secret", allow_from=["user1"]),
+        DingTalkConfig(client_id="app", client_secret="secret", allow_from=["user1"], group_allow_from=["conv123"]),
         bus,
     )
     handler = NanobotDingTalkHandler(channel)
